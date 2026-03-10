@@ -1,3 +1,6 @@
+import { db } from "./firebase"; // 아까 만든 설정파일 연결
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+
 import { useState, useEffect, useRef } from "react";
 import {
   subscribePosts,
@@ -10,6 +13,18 @@ import {
   onAuthChange,
 } from "./firebase";
 
+const savePost = async () => {
+  try {
+    await addDoc(collection(db, "posts"), {
+      title: "첫 게시글!",
+      content: "버스기사 커뮤니티 테스트입니다.",
+      createdAt: serverTimestamp(),
+    });
+    alert("데이터가 Firebase에 저장되었습니다!");
+  } catch (e) {
+    console.error("에러 발생: ", e);
+  }
+};
 
 const firebaseConfig = {
   apiKey: "AIzaSyBtFW5ssMOyunTY4dbZ8elyb6Rw2xQms6w",
