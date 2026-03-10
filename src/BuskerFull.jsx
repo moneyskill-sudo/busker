@@ -36,6 +36,28 @@ const firebaseConfig = {
   measurementId: "G-6W1CV5NW4M"
 };
 
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBtFW5ssMOyunTY4dbZ8elyb6Rw2xQms6w",
+  authDomain: "busker-542c1.firebaseapp.com",
+  projectId: "busker-542c1",
+  storageBucket: "busker-542c1.firebasestorage.app",
+  messagingSenderId: "50967892233",
+  appId: "1:50967892233:web:d4f2e6ea012edca728c3d8",
+  measurementId: "G-6W1CV5NW4M"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+
 // ─────────────────────────────────────────────────────────
 // API 키 (나중에 여기 채우세요)
 // ─────────────────────────────────────────────────────────
@@ -2207,4 +2229,5 @@ export default function App() {
       {phase === "jobs"      && <JobBoard onBack={() => setPhase("select")} />}
     </>
   );
+
 }
