@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1e272e">
+<title>버스 기사 전용 내비게이션</title>
+<style>
+
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', -apple-system, sans-serif; }
+  body { background-color: #121212; color: #ffffff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  
+  /* 상단 헤더 */
+  header { background: #1e272e; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #00a8ff; }
+  .route-badge { background: #2ecc71; color: #000; font-weight: 900; font-size: 22px; padding: 4px 12px; border-radius: 8px; }
+  .mode-badge { background: #0097e6; color: #fff; font-size: 13px; font-weight: bold; padding: 4px 8px; border-radius: 6px; margin-left: 6px; }
+  .status-info { text-align: right; font-size: 13px; color: #dcdde1; }
+  .gps-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #e84118; margin-right: 4px; }
+  .gps-dot.active { background: #4cd137; box-shadow: 0 0 8px #4cd137; }
+
+  /* 핵심 안내 전광판 */
+  .hud-panel { background: #192a56; padding: 12px 16px; border-bottom: 2px solid #273c75; }
+  .next-label { font-size: 13px; color: #00a8ff; font-weight: bold; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+  .dir-badge { background: #353b48; color: #fbc531; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+  .next-stop-name { font-size: 22px; font-weight: 900; color: #ffffff; line-height: 1.25; margin-bottom: 8px; word-break: keep-all; }
+  
+  .alert-box { background: #c23616; color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 15px; font-weight: bold; line-height: 1.4; }
+  .alert-box.cam { background: #b33939; border: 2px solid #ffda79; }
+  .alert-box.lane { background: #0097e6; }
+  .alert-box.normal { background: #2f3640; color: #dcdde1; font-weight: normal; font-size: 14px; }
+
+  /* 컨트롤 버튼 바 */
+  .control-bar { display: flex; gap: 6px; padding: 8px 12px; background: #1e272e; border-bottom: 1px solid #2f3640; }
+  .btn { flex: 1; padding: 11px 4px; border: none; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; color: #fff; background: #485460; }
+  .btn-start { background: #2ecc71; color: #000; flex: 1.3; }
+  .btn-dist { background: #353b48; color: #ffdd59; border: 1px solid #ffdd59; }
+  .btn-test { background: #e1b12c; color: #000; }
+  .btn-sim { background: #00a8ff; color: #000; }
+
+  /* 정류장 리스트 */
+  .route-list { flex: 1; overflow-y: auto; padding: 8px 16px 80px 16px; }
+  .section-divider { background: #2f3640; color: #fbc531; font-weight: bold; font-size: 13px; padding: 8px 12px; border-radius: 6px; margin: 12px 0 8px 0; text-align: center; border: 1px solid #485460; }
+  .stop-item { display: flex; align-items: stretch; min-height: 60px; position: relative; cursor: pointer; }
+  .timeline { width: 32px; display: flex; flex-direction: column; align-items: center; position: relative; }
+  .line { width: 4px; flex: 1; background: #2ecc71; }
+  .stop-item.down-stop .line { background: #00a8ff; }
+  .stop-item:first-child .line-top { background: transparent; }
+  .stop-item:last-child .line-bottom { background: transparent; }
+  .node { width: 14px; height: 14px; border-radius: 50%; background: #121212; border: 3px solid #2ecc71; z-index: 2; margin: 2px 0; }
+  .stop-item.down-stop .node { border-color: #00a8ff; }
+  .stop-item.passed .line { background: #353b48; }
+  .stop-item.passed .node { border-color: #353b48; background: #121212; }
+  .stop-item.current .node { width: 22px; height: 22px; background: #ffdd59; border-color: #ff3f34; box-shadow: 0 0 10px #ffdd59; }
+  
+  .stop-content { flex: 1; padding: 8px 0 10px 10px; border-bottom: 1px solid #2f3640; }
+  .stop-title { font-size: 17px; font-weight: bold; color: #f5f6fa; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .stop-id { font-size: 12px; color: #7f8fa6; font-weight: normal; }
+  .stop-item.passed .stop-title { color: #57606f; }
+  .stop-item.current .stop-title { color: #ffdd59; font-size: 19px; }
+  
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .tag { font-size: 12px; font-weight: bold; padding: 3px 7px; border-radius: 4px; }
+  .tag-turn { background: #e84118; color: #fff; }
+  .tag-central { background: #0097e6; color: #fff; }
+  .tag-cam { background: #b33939; color: #ffda79; border: 1px solid #ffda79; }
+  .tag-school { background: #d35400; color: #fff; border: 1px solid #ffdd59; }
+
+  footer { background: #1e272e; padding: 8px 12px; font-size: 12px; color: #a4b0be; text-align: center; border-top: 1px solid #2f3640; }
+
+  body { height: 100vh; height: 100dvh; }
+  #home, #nav { display: none; flex-direction: column; flex: 1; min-height: 0; }
+  body.view-home #home { display: flex; }
+  body.view-nav #nav { display: flex; }
+  .home-head { background: #1e272e; padding: 18px 16px 14px; border-bottom: 2px solid #00a8ff; }
+  .home-title { font-size: 22px; font-weight: 900; }
+  .home-sub { font-size: 13px; color: #a4b0be; margin-top: 4px; }
+  .home-list { flex: 1; overflow-y: auto; padding: 14px 14px 30px; display: flex; flex-direction: column; gap: 12px; }
+  .route-card { display: flex; align-items: center; gap: 14px; background: #1e272e; border: 2px solid #2f3640; border-radius: 12px; padding: 16px 14px; cursor: pointer; color: #fff; text-align: left; width: 100%; }
+  .route-card:active { background: #273c75; border-color: #00a8ff; }
+  .route-card.last { border-color: #2ecc71; }
+  .rc-num { background: #2ecc71; color: #000; font-weight: 900; font-size: 26px; padding: 6px 14px; border-radius: 10px; min-width: 88px; text-align: center; }
+  .rc-body { flex: 1; min-width: 0; }
+  .rc-dest { font-size: 17px; font-weight: bold; word-break: keep-all; }
+  .rc-info { font-size: 12px; color: #a4b0be; margin-top: 4px; }
+  .rc-last { font-size: 11px; color: #2ecc71; font-weight: bold; margin-top: 3px; }
+  .rc-arrow { font-size: 22px; color: #7f8fa6; }
+  .btn-back { flex: 0 0 auto; background: #353b48; color: #fff; border: 1px solid #485460; padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; margin-right: 8px; }
+  .hdr-left { display: flex; align-items: center; }
+  .section-divider { cursor: pointer; }
+</style>
+</head>
+<body class="view-home">
+
+<!-- 노선 선택 화면 -->
+<div id="home">
+  <div class="home-head">
+    <div class="home-title">🚌 버스 기사 전용 내비게이션</div>
+    <div class="home-sub">운행할 노선을 선택하세요</div>
+  </div>
+  <div class="home-list" id="homeList"></div>
+</div>
+
+<!-- 주행 화면 -->
+<div id="nav">
+  <header>
+    <div class="hdr-left">
+      <button class="btn-back" onclick="goHome()">◀ 노선</button>
+      <span class="route-badge" id="routeBadge">----</span>
+      <span class="mode-badge">🎧 블루투스 전용</span>
+    </div>
+    <div class="status-info">
+      <div><span id="gpsDot" class="gps-dot"></span><span id="gpsStatus">GPS 대기중</span></div>
+      <div id="distInfo">안내거리: 160m 전방</div>
+    </div>
+  </header>
+
+  <div class="hud-panel">
+    <div class="next-label">
+      <span id="stepIndicator">진행 구간</span>
+      <span class="dir-badge" id="dirBadge">상행</span>
+    </div>
+    <div class="next-stop-name" id="hudStopName">-</div>
+    <div class="alert-box normal" id="hudAlert"></div>
+  </div>
+
+  <div class="control-bar">
+    <button class="btn btn-start" id="btnStart" onclick="toggleNavigation()">▶ 주행 시작</button>
+    <button class="btn btn-dist" id="btnDist" onclick="cycleAlertDistance()">📏 160m 전</button>
+    <button class="btn btn-test" onclick="testVoice()">🔊 테스트</button>
+    <button class="btn btn-sim" onclick="advanceNextStop()">다음 ▶</button>
+  </div>
+
+  <div class="route-list" id="routeList"></div>
+
+  <footer id="navFooter"></footer>
+</div>
+
+<script>
+const ROUTES = {"5413": {"meta": {"upEnd": "고속터미널·반포자이", "downStart": "반포자이·고속터미널", "term": "고속터미널", "intro": "5413번(시흥동 ↔ 고속터미널) 전 구간 정류장·회전 차로·제한속도별 단속구간 안내가 탑재되었습니다.", "foot": "💡 <strong>스쿨존 30k / 30k / 50k 단속구간</strong> · 사당고가차도·예술의전당·고속터미널 회차 차로 안내 포함"}, "stops": [{"dir": "상행", "name": "범일운수종점", "id": "18219", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "출고 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "범일운수종점 출발. 차고지 출고 후 우회전입니다. 우측 끝차로 이용하세요."}, {"dir": "상행", "name": "시흥동은행나무.은행나무시장", "id": "18140", "lat": 37.4498, "lng": 126.9095, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "상행", "name": "은행나무입구사거리", "id": "18142", "lat": 37.4508, "lng": 126.9062, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "은행나무입구사거리. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "상행", "name": "경남아파트", "id": "18175", "lat": 37.4535, "lng": 126.9055, "turnDisplay": "", "camDisplay": "", "voice": "경남아파트."}, {"dir": "상행", "name": "시흥초등학교.금천구보훈회관", "id": "18177", "lat": 37.4562, "lng": 126.9048, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "동산교회앞", "id": "18179", "lat": 37.4588, "lng": 126.9042, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "상행", "name": "현대시장.시흥4동주민센터", "id": "18181", "lat": 37.4615, "lng": 126.9038, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "현대시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "남부여성발전센터", "id": "18183", "lat": 37.4642, "lng": 126.9034, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "상행", "name": "독산동정훈단지", "id": "18185", "lat": 37.4668, "lng": 126.903, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "상행", "name": "독산4동주민센터", "id": "18188", "lat": 37.4695, "lng": 126.9026, "turnDisplay": "", "camDisplay": "", "voice": "독산4동주민센터."}, {"dir": "상행", "name": "독산동성당앞", "id": "18190", "lat": 37.472, "lng": 126.9022, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "상행", "name": "독산동쌈지공원", "id": "18192", "lat": 37.4745, "lng": 126.9018, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "상행", "name": "독산보건지소.별빛남문시장", "id": "18229", "lat": 37.477, "lng": 126.9015, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "독산보건지소, 별빛남문시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "독산3동주민센터", "id": "18194", "lat": 37.4795, "lng": 126.9012, "turnDisplay": "", "camDisplay": "", "voice": "독산3동주민센터."}, {"dir": "상행", "name": "모두의학교.금천문화예술정보학교", "id": "18196", "lat": 37.4822, "lng": 126.901, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로 → 남부순환로)", "camDisplay": "", "voice": "모두의학교. 정류장 통과 후 우회전입니다. 우측 끝차로에서 남부순환로 사당 방면 우회전하세요."}, {"dir": "상행", "name": "모두의학교.금천문화예술정보학교(남부순환로)", "id": "18197", "lat": 37.4826, "lng": 126.9035, "turnDisplay": "", "camDisplay": "", "voice": "모두의학교 남부순환로."}, {"dir": "상행", "name": "관악구보훈회관.신림푸르지오", "id": "18198", "lat": 37.4828, "lng": 126.9082, "turnDisplay": "", "camDisplay": "", "voice": "관악구보훈회관, 신림푸르지오."}, {"dir": "상행", "name": "난곡입구", "id": "21115", "lat": 37.4832, "lng": 126.9155, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "난곡입구. 50킬로 단속구간입니다."}, {"dir": "상행", "name": "호림박물관", "id": "21361", "lat": 37.4835, "lng": 126.9205, "turnDisplay": "", "camDisplay": "", "voice": "호림박물관."}, {"dir": "상행", "name": "남서울중학교.성보중고등학교", "id": "21116", "lat": 37.4838, "lng": 126.9255, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "남서울중학교, 성보중고등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "신림사거리.신림역", "id": "21117", "lat": 37.4842, "lng": 126.9298, "turnDisplay": "", "camDisplay": "", "voice": "신림사거리, 신림역."}, {"dir": "상행", "name": "관악우체국.에이치플러스양지병원", "id": "21262", "lat": 37.4838, "lng": 126.9338, "turnDisplay": "", "camDisplay": "", "voice": "관악우체국, 양지병원."}, {"dir": "상행", "name": "KT&G관악지점", "id": "21118", "lat": 37.4832, "lng": 126.9378, "turnDisplay": "", "camDisplay": "", "voice": "케이티앤지 관악지점."}, {"dir": "상행", "name": "봉천역.관악초등학교", "id": "21119", "lat": 37.4825, "lng": 126.9418, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "봉천역, 관악초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "KT관악지점", "id": "21120", "lat": 37.4818, "lng": 126.9465, "turnDisplay": "", "camDisplay": "", "voice": "케이티 관악지점."}, {"dir": "상행", "name": "서울대입구역1번출구.샤로수길", "id": "21121", "lat": 37.481, "lng": 126.9525, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "서울대입구역 1번출구. 50킬로 단속구간입니다."}, {"dir": "상행", "name": "낙성대동", "id": "21122", "lat": 37.4795, "lng": 126.9585, "turnDisplay": "", "camDisplay": "", "voice": "낙성대동."}, {"dir": "상행", "name": "낙성대입구", "id": "21123", "lat": 37.478, "lng": 126.9635, "turnDisplay": "", "camDisplay": "", "voice": "낙성대입구."}, {"dir": "상행", "name": "인헌중고.서울미술고", "id": "21124", "lat": 37.4768, "lng": 126.9695, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "인헌중고, 서울미술고. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "예술인마을.사당초등학교", "id": "21125", "lat": 37.4762, "lng": 126.9745, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "예술인마을, 사당초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "남서울농협남현동지점", "id": "21126", "lat": 37.476, "lng": 126.9795, "turnDisplay": "통과 후 사당고가차도 직진 (2·3차로)", "camDisplay": "", "voice": "남서울농협남현동지점. 정류장 통과 후 사당고가차도 진입입니다. 2차로, 3차로로 고가 위 직진하세요."}, {"dir": "상행", "name": "대항병원.연세사랑병원", "id": "22258", "lat": 37.4765, "lng": 126.9865, "turnDisplay": "", "camDisplay": "", "voice": "대항병원."}, {"dir": "상행", "name": "방배동래미안타워.동덕여중고", "id": "22259", "lat": 37.477, "lng": 126.9925, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "방배동래미안타워, 동덕여중고. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "성뒤마을.교육연수원", "id": "22260", "lat": 37.4775, "lng": 126.9995, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "성뒤마을. 50킬로 단속구간입니다."}, {"dir": "상행", "name": "방배그랑자이아파트후문", "id": "22261", "lat": 37.4782, "lng": 127.0045, "turnDisplay": "", "camDisplay": "", "voice": "방배그랑자이아파트후문."}, {"dir": "상행", "name": "방배동래미안아트힐.국립국악원", "id": "22262", "lat": 37.4788, "lng": 127.0095, "turnDisplay": "", "camDisplay": "", "voice": "방배동래미안아트힐, 국립국악원."}, {"dir": "상행", "name": "예술의전당앞교차로", "id": "22145", "lat": 37.4795, "lng": 127.0128, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로 → 반포대로)", "camDisplay": "", "voice": "예술의전당앞교차로. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경해 반포대로 서초역 방면 좌회전하세요."}, {"dir": "상행", "name": "서초3동주민센터", "id": "22144", "lat": 37.4842, "lng": 127.0115, "turnDisplay": "", "camDisplay": "", "voice": "서초3동주민센터."}, {"dir": "상행", "name": "서초아트자이아파트", "id": "22139", "lat": 37.4875, "lng": 127.0102, "turnDisplay": "", "camDisplay": "", "voice": "서초아트자이아파트."}, {"dir": "상행", "name": "서초동삼성아파트", "id": "22140", "lat": 37.4902, "lng": 127.0092, "turnDisplay": "", "camDisplay": "", "voice": "서초동삼성아파트."}, {"dir": "상행", "name": "서초역.서울중앙지법등기국", "id": "22135", "lat": 37.4925, "lng": 127.0082, "turnDisplay": "", "camDisplay": "", "voice": "서초역."}, {"dir": "상행", "name": "서울중앙지방공소청", "id": "22137", "lat": 37.4958, "lng": 127.0068, "turnDisplay": "", "camDisplay": "", "voice": "서울중앙지방공소청."}, {"dir": "상행", "name": "서울지방조달청.서울성모병원", "id": "22214", "lat": 37.5005, "lng": 127.0052, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "서울지방조달청, 서울성모병원. 50킬로 단속구간입니다."}, {"dir": "상행", "name": "고속터미널호남선(회차구간)", "id": "22220", "lat": 37.5048, "lng": 127.0038, "turnDisplay": "정류장 통과 후 우회전 회차 (신반포로 → 반포자이)", "camDisplay": "", "voice": "고속터미널호남선. 정류장 통과 후 우측 끝차로에서 우회전하여 반포자이아파트 방면으로 회차하세요."}, {"dir": "하행", "name": "반포자이아파트", "id": "22211", "lat": 37.5065, "lng": 127.0085, "turnDisplay": "정차 후 우회전 진입 (사평대로 → 고속터미널역)", "camDisplay": "", "voice": "반포자이아파트, 하행 운행 시작. 정차 후 우회전하여 고속터미널역 방면 진행하세요."}, {"dir": "하행", "name": "고속터미널역3번출구", "id": "22213", "lat": 37.5052, "lng": 127.0048, "turnDisplay": "사평대로 교차로 좌회전 진입 (반포대로)", "camDisplay": "", "voice": "고속터미널역 3번출구. 사평대로 교차로에서 1차로 좌회전하여 반포대로 서초역 방면 진입하세요."}, {"dir": "하행", "name": "서울지방조달청.서울성모병원", "id": "22212", "lat": 37.5002, "lng": 127.0048, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "서울지방조달청, 서울성모병원. 50킬로 단속구간입니다."}, {"dir": "하행", "name": "공소청.서울중앙지방공소청", "id": "22138", "lat": 37.4955, "lng": 127.0064, "turnDisplay": "", "camDisplay": "", "voice": "서울중앙지방공소청."}, {"dir": "하행", "name": "서초역3번출구", "id": "22379", "lat": 37.4922, "lng": 127.0078, "turnDisplay": "", "camDisplay": "", "voice": "서초역 3번출구."}, {"dir": "하행", "name": "서초동삼성아파트", "id": "22142", "lat": 37.49, "lng": 127.0088, "turnDisplay": "", "camDisplay": "", "voice": "서초동삼성아파트."}, {"dir": "하행", "name": "서초유스센터.서초아트자이", "id": "22141", "lat": 37.4872, "lng": 127.0098, "turnDisplay": "", "camDisplay": "", "voice": "서초유스센터, 서초아트자이."}, {"dir": "하행", "name": "서초3동주민센터", "id": "22143", "lat": 37.484, "lng": 127.0112, "turnDisplay": "", "camDisplay": "", "voice": "서초3동주민센터."}, {"dir": "하행", "name": "서초동예술의전당", "id": "22152", "lat": 37.4805, "lng": 127.0124, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로 → 남부순환로)", "camDisplay": "", "voice": "서초동예술의전당. 정류장 통과 후 우회전입니다. 우측 끝차로에서 남부순환로 사당 방면 우회전하세요."}, {"dir": "하행", "name": "방배동래미안아트힐.국립국악원", "id": "22253", "lat": 37.4786, "lng": 127.0092, "turnDisplay": "", "camDisplay": "", "voice": "방배동래미안아트힐, 국립국악원."}, {"dir": "하행", "name": "방배그랑자이아파트후문", "id": "22254", "lat": 37.478, "lng": 127.0042, "turnDisplay": "", "camDisplay": "", "voice": "방배그랑자이아파트후문."}, {"dir": "하행", "name": "성뒤마을.교육연수원", "id": "22255", "lat": 37.4773, "lng": 126.9992, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "성뒤마을. 50킬로 단속구간입니다."}, {"dir": "하행", "name": "방배동래미안타워.동덕여중고", "id": "22256", "lat": 37.4768, "lng": 126.9922, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "방배동래미안타워, 동덕여중고. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "대항병원.연세사랑병원", "id": "22257", "lat": 37.4763, "lng": 126.9862, "turnDisplay": "통과 후 사당고가차도 직진 (2·3차로)", "camDisplay": "", "voice": "대항병원. 정류장 통과 후 사당고가차도 진입입니다. 2차로, 3차로로 고가 위 직진하세요."}, {"dir": "하행", "name": "사당1동관악시장", "id": "21127", "lat": 37.4758, "lng": 126.9792, "turnDisplay": "", "camDisplay": "", "voice": "사당1동관악시장."}, {"dir": "하행", "name": "예술인마을.사당초등학교", "id": "21128", "lat": 37.476, "lng": 126.9742, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "예술인마을, 사당초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "인헌중고.서울미술고", "id": "21129", "lat": 37.4766, "lng": 126.9692, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "인헌중고, 서울미술고. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "낙성대입구", "id": "21130", "lat": 37.4778, "lng": 126.9632, "turnDisplay": "", "camDisplay": "", "voice": "낙성대입구."}, {"dir": "하행", "name": "행운동주민센터", "id": "21131", "lat": 37.4793, "lng": 126.9582, "turnDisplay": "", "camDisplay": "", "voice": "행운동주민센터."}, {"dir": "하행", "name": "서울대입구역5번출구", "id": "21132", "lat": 37.4808, "lng": 126.9522, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "서울대입구역 5번출구. 50킬로 단속구간입니다."}, {"dir": "하행", "name": "KT관악지점", "id": "21133", "lat": 37.4816, "lng": 126.9462, "turnDisplay": "", "camDisplay": "", "voice": "케이티 관악지점."}, {"dir": "하행", "name": "봉천역.관악초등학교", "id": "21134", "lat": 37.4823, "lng": 126.9415, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "봉천역, 관악초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "KT&G관악지점", "id": "21135", "lat": 37.483, "lng": 126.9375, "turnDisplay": "", "camDisplay": "", "voice": "케이티앤지 관악지점."}, {"dir": "하행", "name": "관악우체국.에이치플러스양지병원", "id": "21261", "lat": 37.4836, "lng": 126.9335, "turnDisplay": "", "camDisplay": "", "voice": "관악우체국, 양지병원."}, {"dir": "하행", "name": "신림사거리.신림역", "id": "21136", "lat": 37.484, "lng": 126.9295, "turnDisplay": "", "camDisplay": "", "voice": "신림사거리, 신림역."}, {"dir": "하행", "name": "남부초등학교", "id": "21137", "lat": 37.4836, "lng": 126.9252, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "남부초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "호림박물관", "id": "21362", "lat": 37.4833, "lng": 126.9202, "turnDisplay": "", "camDisplay": "", "voice": "호림박물관."}, {"dir": "하행", "name": "난곡입구", "id": "21138", "lat": 37.483, "lng": 126.9152, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "난곡입구. 50킬로 단속구간입니다."}, {"dir": "하행", "name": "관악구보훈회관.신림푸르지오", "id": "21112", "lat": 37.4826, "lng": 126.9078, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로 → 독산로)", "camDisplay": "", "voice": "관악구보훈회관, 신림푸르지오. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경해 독산로 시흥동 방면 좌회전하세요."}, {"dir": "하행", "name": "모두의학교.금천문화예술정보학교", "id": "18195", "lat": 37.482, "lng": 126.9008, "turnDisplay": "", "camDisplay": "", "voice": "모두의학교."}, {"dir": "하행", "name": "독산3동주민센터", "id": "18193", "lat": 37.4793, "lng": 126.901, "turnDisplay": "", "camDisplay": "", "voice": "독산3동주민센터."}, {"dir": "하행", "name": "독산보건지소.별빛남문시장", "id": "18228", "lat": 37.4768, "lng": 126.9013, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "독산보건지소, 별빛남문시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "독산동쌈지공원", "id": "18191", "lat": 37.4743, "lng": 126.9016, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "하행", "name": "독산동성당앞", "id": "18189", "lat": 37.4718, "lng": 126.902, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "하행", "name": "독산동정훈단지", "id": "18184", "lat": 37.4666, "lng": 126.9028, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "하행", "name": "남부여성발전센터", "id": "18182", "lat": 37.464, "lng": 126.9032, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "하행", "name": "현대시장.시흥4동주민센터", "id": "18180", "lat": 37.4613, "lng": 126.9036, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "현대시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "동산교회앞", "id": "18178", "lat": 37.4586, "lng": 126.904, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "하행", "name": "시흥초등학교.금천구보훈회관", "id": "18176", "lat": 37.456, "lng": 126.9046, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "하행", "name": "은행나무입구사거리", "id": "18143", "lat": 37.4506, "lng": 126.906, "turnDisplay": "", "camDisplay": "", "voice": "은행나무입구사거리."}, {"dir": "하행", "name": "시흥동은행나무.은행나무시장", "id": "18141", "lat": 37.4496, "lng": 126.9093, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "하행", "name": "범일운수종점", "id": "18708", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "종점 도착, 1차로에서 차고지 좌회전 입고", "camDisplay": "", "voice": "범일운수종점. 1차로에서 차고지 좌회전 입고 준비하세요."}]}, "5525": {"meta": {"upEnd": "보라매병원 회차", "downStart": "당곡역2번출구", "term": "보라매병원", "intro": "기사님께서 수정하신 5525번 상·하행 회전 안내가 반영된 최종 확정본입니다.", "foot": "💡 <strong>기사님 실전 수정본 반영:</strong> 상·하행 47개 전 정류장 회전 방향 및 스쿨존 안내 적용"}, "stops": [{"dir": "상행", "name": "범일운수종점", "id": "18219", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "", "camDisplay": "", "voice": "범일운수종점."}, {"dir": "상행", "name": "시흥동은행나무.은행나무시장", "id": "18140", "lat": 37.4496, "lng": 126.9093, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "상행", "name": "은행나무입구사거리", "id": "18142", "lat": 37.4508, "lng": 126.9065, "turnDisplay": "정차 후 우회전입니다", "camDisplay": "", "voice": "은행나무입구사거리. 정차 후 우회전입니다."}, {"dir": "상행", "name": "경남아파트", "id": "18175", "lat": 37.4525, "lng": 126.9058, "turnDisplay": "", "camDisplay": "", "voice": "경남아파트."}, {"dir": "상행", "name": "시흥초등학교.금천구보훈회관", "id": "18177", "lat": 37.4552, "lng": 126.9052, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교, 금천구보훈회관. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "동산교회앞", "id": "18179", "lat": 37.4578, "lng": 126.9048, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "상행", "name": "현대시장.시흥4동주민센터", "id": "18181", "lat": 37.4602, "lng": 126.9045, "turnDisplay": "", "camDisplay": "", "voice": "현대시장, 시흥 4동주민센터."}, {"dir": "상행", "name": "남부여성발전센터", "id": "18183", "lat": 37.4628, "lng": 126.9042, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "상행", "name": "독산동정훈단지", "id": "18185", "lat": 37.4652, "lng": 126.9038, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "상행", "name": "독산4동주민센터", "id": "18188", "lat": 37.4675, "lng": 126.9035, "turnDisplay": "", "camDisplay": "", "voice": "독산 4동주민센터."}, {"dir": "상행", "name": "독산동성당앞", "id": "18190", "lat": 37.4698, "lng": 126.9032, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "상행", "name": "독산동쌈지공원", "id": "18192", "lat": 37.472, "lng": 126.9029, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "상행", "name": "독산보건지소.별빛남문시장", "id": "18229", "lat": 37.4742, "lng": 126.9026, "turnDisplay": "", "camDisplay": "", "voice": "독산보건지소, 별빛남문시장."}, {"dir": "상행", "name": "독산3동주민센터", "id": "18194", "lat": 37.4765, "lng": 126.9024, "turnDisplay": "정차 후 우회전입니다", "camDisplay": "", "voice": "독산 3동주민센터. 정차 후 우회전입니다."}, {"dir": "상행", "name": "금천진로진학지원센터독산센터", "id": "18202", "lat": 37.476, "lng": 126.9065, "turnDisplay": "", "camDisplay": "", "voice": "금천진로진학지원센터독산센터."}, {"dir": "상행", "name": "독산고등학교", "id": "18200", "lat": 37.4756, "lng": 126.911, "turnDisplay": "정차 후 좌회전입니다", "camDisplay": "", "voice": "독산고등학교. 정차 후 좌회전입니다."}, {"dir": "상행", "name": "신림청소년독서실.신림체육센터", "id": "21204", "lat": 37.4805, "lng": 126.9125, "turnDisplay": "정차 후 우회전입니다", "camDisplay": "", "voice": "신림청소년독서실, 신림체육센터. 정차 후 우회전입니다."}, {"dir": "상행", "name": "난곡입구", "id": "21115", "lat": 37.482, "lng": 126.9145, "turnDisplay": "", "camDisplay": "", "voice": "난곡입구."}, {"dir": "상행", "name": "호림박물관", "id": "21361", "lat": 37.4825, "lng": 126.9185, "turnDisplay": "", "camDisplay": "", "voice": "호림박물관."}, {"dir": "상행", "name": "남서울중학교.성보중고등학교", "id": "21116", "lat": 37.4832, "lng": 126.9235, "turnDisplay": "", "camDisplay": "", "voice": "남서울중학교, 성보중고등학교."}, {"dir": "상행", "name": "신림사거리.신원시장", "id": "21604", "lat": 37.484, "lng": 126.9285, "turnDisplay": "정차 후 좌회전입니다", "camDisplay": "", "voice": "신림사거리, 신원시장. 정차 후 좌회전입니다."}, {"dir": "상행", "name": "신림동별빛거리입구", "id": "21149", "lat": 37.4865, "lng": 126.9295, "turnDisplay": "정차 후 좌회전입니다", "camDisplay": "", "voice": "신림동별빛거리입구. 정차 후 좌회전입니다."}, {"dir": "상행", "name": "롯데관악점.월드비전교회", "id": "21230", "lat": 37.4905, "lng": 126.9278, "turnDisplay": "정차 후 우회전입니다", "camDisplay": "", "voice": "롯데관악점, 월드비전교회. 정차 후 우회전입니다."}, {"dir": "상행", "name": "서울특별시.보라매병원", "id": "20165", "lat": 37.4932, "lng": 126.9255, "turnDisplay": "상행 종점 회차 구간", "camDisplay": "", "voice": "서울특별시, 보라매병원. 회차 구간입니다."}, {"dir": "하행", "name": "당곡역2번출구.롯데백화점관악점", "id": "20166", "lat": 37.4912, "lng": 126.9275, "turnDisplay": "", "camDisplay": "", "voice": "당곡역 2번출구, 롯데백화점관악점."}, {"dir": "하행", "name": "신림동별빛거리입구", "id": "21148", "lat": 37.4865, "lng": 126.9292, "turnDisplay": "정차 후 우회전입니다", "camDisplay": "", "voice": "신림동별빛거리입구. 정차 후 우회전입니다."}, {"dir": "하행", "name": "신림사거리.신원시장", "id": "21134", "lat": 37.4838, "lng": 126.9275, "turnDisplay": "", "camDisplay": "", "voice": "신림사거리, 신원시장."}, {"dir": "하행", "name": "남서울중학교.성보중고등학교", "id": "21135", "lat": 37.483, "lng": 126.923, "turnDisplay": "", "camDisplay": "", "voice": "남서울중학교, 성보중고등학교."}, {"dir": "하행", "name": "호림박물관", "id": "21360", "lat": 37.4823, "lng": 126.9182, "turnDisplay": "정차 후 좌회전입니다", "camDisplay": "", "voice": "호림박물관. 정차 후 좌회전입니다."}, {"dir": "하행", "name": "난곡입구", "id": "21138", "lat": 37.4818, "lng": 126.9142, "turnDisplay": "", "camDisplay": "", "voice": "난곡입구."}, {"dir": "하행", "name": "신림청소년독서실.신림체육센터", "id": "21203", "lat": 37.4802, "lng": 126.9122, "turnDisplay": "정차 후 우회전입니다", "camDisplay": "", "voice": "신림청소년독서실, 신림체육센터. 정차 후 우회전입니다."}, {"dir": "하행", "name": "독산고등학교", "id": "18201", "lat": 37.4754, "lng": 126.9108, "turnDisplay": "", "camDisplay": "", "voice": "독산고등학교."}, {"dir": "하행", "name": "금천진로진학지원센터독산센터", "id": "18203", "lat": 37.4758, "lng": 126.9062, "turnDisplay": "정차 후 좌회전입니다", "camDisplay": "", "voice": "금천진로진학지원센터독산센터. 정차 후 좌회전입니다."}, {"dir": "하행", "name": "독산3동주민센터", "id": "18195", "lat": 37.4763, "lng": 126.9022, "turnDisplay": "", "camDisplay": "", "voice": "독산 3동주민센터."}, {"dir": "하행", "name": "독산보건지소.별빛남문시장", "id": "18230", "lat": 37.474, "lng": 126.9024, "turnDisplay": "", "camDisplay": "", "voice": "독산보건지소, 별빛남문시장."}, {"dir": "하행", "name": "독산동쌈지공원", "id": "18193", "lat": 37.4718, "lng": 126.9027, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "하행", "name": "독산동성당앞", "id": "18191", "lat": 37.4696, "lng": 126.903, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "하행", "name": "독산4동주민센터", "id": "18189", "lat": 37.4673, "lng": 126.9033, "turnDisplay": "", "camDisplay": "", "voice": "독산 4동주민센터."}, {"dir": "하행", "name": "독산동정훈단지", "id": "18186", "lat": 37.465, "lng": 126.9036, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "하행", "name": "남부여성발전센터", "id": "18184", "lat": 37.4626, "lng": 126.904, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "하행", "name": "현대시장.시흥4동주민센터", "id": "18182", "lat": 37.46, "lng": 126.9043, "turnDisplay": "", "camDisplay": "", "voice": "현대시장, 시흥 4동주민센터."}, {"dir": "하행", "name": "동산교회앞", "id": "18180", "lat": 37.4576, "lng": 126.9046, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "하행", "name": "시흥초등학교.금천구보훈회관", "id": "18178", "lat": 37.455, "lng": 126.905, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교, 금천구보훈회관. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "경남아파트", "id": "18176", "lat": 37.4523, "lng": 126.9056, "turnDisplay": "", "camDisplay": "", "voice": "경남아파트."}, {"dir": "하행", "name": "은행나무입구사거리", "id": "18143", "lat": 37.4506, "lng": 126.9063, "turnDisplay": "", "camDisplay": "", "voice": "은행나무입구사거리."}, {"dir": "하행", "name": "시흥동은행나무.은행나무시장", "id": "18141", "lat": 37.4494, "lng": 126.9091, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "하행", "name": "범일운수종점", "id": "18708", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "", "camDisplay": "", "voice": "범일운수종점."}]}, "5537": {"meta": {"upEnd": "가산디지털단지역", "downStart": "마리오아울렛", "term": "가산디지털단지역", "intro": "기사님께서 수정하신 5537번 상세 회전·차선 변경·주의사항이 반영된 최종 확정판(v3)입니다.", "foot": "💡 <strong>기사님 실전 수정본 반영(v3):</strong> 비보호 좌회전 · 적색신호 우회전 · 말미사거리 통과 후 차선 이동 주의사항 완벽 적용"}, "stops": [{"dir": "상행", "name": "범일운수종점", "id": "18219", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "출발 후 좌회전 1차선 운행", "camDisplay": "", "voice": "범일운수종점. 출발 후 좌회전 1차선으로 운행하세요."}, {"dir": "상행", "name": "은행나무로입구", "id": "18238", "lat": 37.4502, "lng": 126.9078, "turnDisplay": "", "camDisplay": "", "voice": "은행나무로입구."}, {"dir": "상행", "name": "화인전자산업", "id": "18237", "lat": 37.4518, "lng": 126.9068, "turnDisplay": "", "camDisplay": "", "voice": "화인전자산업."}, {"dir": "상행", "name": "삼화약국", "id": "18234", "lat": 37.4525, "lng": 126.9042, "turnDisplay": "정차 후 우회전 (적색신호 크게 우회전 후 우측 끝차선)", "camDisplay": "", "voice": "삼화약국. 정차 후 우회전입니다. 적색신호에 크게 우회전 후 우측 끝차선으로 이동하세요."}, {"dir": "상행", "name": "문일고입구", "id": "18163", "lat": 37.4522, "lng": 126.9012, "turnDisplay": "정차 후 시흥사거리 정류장 지나 중앙차선 진입", "camDisplay": "스쿨존 30k 단속구간", "voice": "문일고입구. 스쿨존 30킬로 단속구간입니다. 정차 후 시흥사거리 정류장을 지나 중앙차선으로 진입하세요."}, {"dir": "상행", "name": "금천구청.금천경찰서(중)", "id": "18007", "lat": 37.4575, "lng": 126.9005, "turnDisplay": "", "camDisplay": "", "voice": "금천구청, 금천경찰서 중앙차로."}, {"dir": "상행", "name": "말미고개.금천소방서(중)", "id": "18005", "lat": 37.4638, "lng": 126.8995, "turnDisplay": "정차 후 말미사거리 지나서 일반 좌회전 차선 이동 후 좌회전", "camDisplay": "", "voice": "말미고개, 금천소방서 중앙차로. 정차 후 말미사거리 지나서 일반 좌회전 차선으로 이동 후 좌회전하세요."}, {"dir": "상행", "name": "금천우체국.독산1동주민센터", "id": "18203", "lat": 37.4682, "lng": 126.8935, "turnDisplay": "", "camDisplay": "", "voice": "금천우체국, 독산 1동주민센터."}, {"dir": "상행", "name": "진도아파트", "id": "18204", "lat": 37.4702, "lng": 126.8902, "turnDisplay": "", "camDisplay": "", "voice": "진도아파트."}, {"dir": "상행", "name": "시흥모터스", "id": "18598", "lat": 37.4728, "lng": 126.8895, "turnDisplay": "정차 후 우회전", "camDisplay": "", "voice": "시흥모터스. 정차 후 우회전입니다."}, {"dir": "상행", "name": "퍼블릭가산", "id": "18205", "lat": 37.4755, "lng": 126.889, "turnDisplay": "", "camDisplay": "", "voice": "퍼블릭가산."}, {"dir": "상행", "name": "금천구노동자종합지원센터", "id": "18206", "lat": 37.4775, "lng": 126.8886, "turnDisplay": "", "camDisplay": "", "voice": "금천구노동자종합지원센터."}, {"dir": "상행", "name": "마리오아울렛", "id": "18207", "lat": 37.4792, "lng": 126.8883, "turnDisplay": "정차 후 우회전", "camDisplay": "", "voice": "마리오아울렛. 정차 후 우회전입니다."}, {"dir": "상행", "name": "국민연금공단구로금천지사앞", "id": "18208", "lat": 37.4795, "lng": 126.8842, "turnDisplay": "정차 후 좌회전", "camDisplay": "", "voice": "국민연금공단구로금천지사앞. 정차 후 좌회전입니다."}, {"dir": "상행", "name": "가산디지털단지역2번출구", "id": "18209", "lat": 37.4815, "lng": 126.8828, "turnDisplay": "회차 지점", "camDisplay": "", "voice": "가산디지털단지역 2번출구. 회차 구간입니다."}, {"dir": "하행", "name": "마리오아울렛", "id": "18210", "lat": 37.479, "lng": 126.888, "turnDisplay": "", "camDisplay": "", "voice": "마리오아울렛."}, {"dir": "하행", "name": "금천구노동자종합지원센터", "id": "18211", "lat": 37.4773, "lng": 126.8884, "turnDisplay": "", "camDisplay": "", "voice": "금천구노동자종합지원센터."}, {"dir": "하행", "name": "퍼블릭가산", "id": "18212", "lat": 37.4753, "lng": 126.8888, "turnDisplay": "정차 후 진도아파트 쪽 비보호 좌회전", "camDisplay": "", "voice": "퍼블릭가산. 정차 후 진도아파트 쪽 비보호 좌회전입니다."}, {"dir": "하행", "name": "진도아파트", "id": "18213", "lat": 37.47, "lng": 126.89, "turnDisplay": "", "camDisplay": "", "voice": "진도아파트."}, {"dir": "하행", "name": "현대지식산업센터", "id": "18214", "lat": 37.4685, "lng": 126.8932, "turnDisplay": "정차 후 끝차선 이동 후 우회전 (보행자·좌회전차량 주의)", "camDisplay": "", "voice": "현대지식산업센터. 정차 후 끝차선으로 이동 후 우회전입니다. 보행자와 좌회전 차량 주의하세요."}, {"dir": "하행", "name": "홈플러스금천점", "id": "18152", "lat": 37.4662, "lng": 126.8975, "turnDisplay": "좌측 살피며 중앙차선 진입", "camDisplay": "", "voice": "홈플러스금천점. 좌측 살피며 중앙차선으로 진입하세요."}, {"dir": "하행", "name": "말미고개.금천소방서(중)", "id": "18006", "lat": 37.4635, "lng": 126.8992, "turnDisplay": "", "camDisplay": "", "voice": "말미고개, 금천소방서 중앙차로."}, {"dir": "하행", "name": "금천구청.금천경찰서(중)", "id": "18008", "lat": 37.4572, "lng": 126.9002, "turnDisplay": "", "camDisplay": "", "voice": "금천구청, 금천경찰서 중앙차로."}, {"dir": "하행", "name": "시흥사거리(중)", "id": "18010", "lat": 37.4525, "lng": 126.9008, "turnDisplay": "정차 후 일반 1차선 이동 후 좌회전", "camDisplay": "", "voice": "시흥사거리 중앙차로. 정차 후 일반 1차선으로 이동 후 좌회전하세요."}, {"dir": "하행", "name": "삼화약국", "id": "18235", "lat": 37.4523, "lng": 126.904, "turnDisplay": "", "camDisplay": "", "voice": "삼화약국."}, {"dir": "하행", "name": "대우당약국", "id": "18236", "lat": 37.4515, "lng": 126.9065, "turnDisplay": "정차 후 우회전", "camDisplay": "", "voice": "대우당약국. 정차 후 우회전입니다."}, {"dir": "하행", "name": "시흥동은행나무.은행나무시장", "id": "18141", "lat": 37.4496, "lng": 126.9093, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "하행", "name": "범일운수종점", "id": "18708", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "종점 도착", "camDisplay": "", "voice": "범일운수종점. 운행 종료입니다."}]}, "5619": {"meta": {"upEnd": "신도림역", "downStart": "신도림역", "term": "신도림역", "intro": "5619번(시흥동 ↔ 신도림역) 상·하행 현장 회전 및 차로 검수 내용이 모두 반영된 최신 버전입니다.", "foot": "💡 <strong>상·하행 현장 회전·차로 검수 완료</strong> · <strong>스쿨존 30k / 30k 단속구간</strong> 안내 포함"}, "stops": [{"dir": "상행", "name": "범일운수종점", "id": "18219", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "출고 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "범일운수종점 출발. 차고지 출고 후 우회전입니다. 우측 끝차로 이용하세요."}, {"dir": "상행", "name": "시흥동은행나무.은행나무시장", "id": "18140", "lat": 37.4498, "lng": 126.9095, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "상행", "name": "은행나무입구사거리", "id": "18142", "lat": 37.4508, "lng": 126.9062, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "은행나무입구사거리. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "상행", "name": "경남아파트", "id": "18175", "lat": 37.4535, "lng": 126.9055, "turnDisplay": "", "camDisplay": "", "voice": "경남아파트."}, {"dir": "상행", "name": "시흥초등학교.금천구보훈회관", "id": "18177", "lat": 37.4562, "lng": 126.9048, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "동산교회앞", "id": "18179", "lat": 37.4588, "lng": 126.9042, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "상행", "name": "현대시장.시흥4동주민센터", "id": "18181", "lat": 37.4615, "lng": 126.9038, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "현대시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "남부여성발전센터", "id": "18183", "lat": 37.4642, "lng": 126.9034, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "상행", "name": "독산동정훈단지", "id": "18185", "lat": 37.4668, "lng": 126.903, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "상행", "name": "독산4동주민센터", "id": "18188", "lat": 37.4695, "lng": 126.9026, "turnDisplay": "", "camDisplay": "", "voice": "독산4동주민센터."}, {"dir": "상행", "name": "독산동성당앞", "id": "18190", "lat": 37.472, "lng": 126.9022, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "상행", "name": "독산동쌈지공원", "id": "18192", "lat": 37.4745, "lng": 126.9018, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "상행", "name": "독산보건지소.별빛남문시장", "id": "18229", "lat": 37.477, "lng": 126.9015, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "독산보건지소, 별빛남문시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "독산3동주민센터", "id": "18194", "lat": 37.4795, "lng": 126.9012, "turnDisplay": "", "camDisplay": "", "voice": "독산3동주민센터."}, {"dir": "상행", "name": "모두의학교.금천문화예술정보학교", "id": "18196", "lat": 37.4822, "lng": 126.901, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로 → 남부순환로)", "camDisplay": "", "voice": "모두의학교. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경해 남부순환로 디지털단지오거리 방면 좌회전하세요."}, {"dir": "상행", "name": "삼부르네상스.효성아파트", "id": "17230", "lat": 37.4825, "lng": 126.8972, "turnDisplay": "", "camDisplay": "", "voice": "삼부르네상스, 효성아파트."}, {"dir": "상행", "name": "가리봉파출소", "id": "17249", "lat": 37.4827, "lng": 126.8935, "turnDisplay": "", "camDisplay": "", "voice": "가리봉파출소."}, {"dir": "상행", "name": "디지털단지오거리", "id": "17389", "lat": 37.4829, "lng": 126.8902, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로 → 디지털로)", "camDisplay": "", "voice": "디지털단지오거리. 정류장 통과 후 우회전입니다. 우측 끝차로에서 남구로역 방면 우회전하세요."}, {"dir": "상행", "name": "가리봉시장", "id": "17131", "lat": 37.4848, "lng": 126.8892, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "가리봉시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "남구로역", "id": "17134", "lat": 37.4868, "lng": 126.8878, "turnDisplay": "", "camDisplay": "", "voice": "남구로역."}, {"dir": "상행", "name": "구로시장", "id": "17135", "lat": 37.4892, "lng": 126.8865, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "구로시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "구로4동우체국.고대구로병원정문", "id": "17137", "lat": 37.4915, "lng": 126.8855, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "구로4동우체국, 고대구로병원정문. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "상행", "name": "고대구로병원후문", "id": "17113", "lat": 37.4935, "lng": 126.8868, "turnDisplay": "", "camDisplay": "", "voice": "고대구로병원후문."}, {"dir": "상행", "name": "구로구청", "id": "17111", "lat": 37.4955, "lng": 126.8895, "turnDisplay": "", "camDisplay": "", "voice": "구로구청."}, {"dir": "상행", "name": "구로고등학교", "id": "17109", "lat": 37.4988, "lng": 126.8902, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "구로고등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "상행", "name": "거리공원", "id": "17107", "lat": 37.5015, "lng": 126.8908, "turnDisplay": "", "camDisplay": "", "voice": "거리공원."}, {"dir": "상행", "name": "한국SGI", "id": "17105", "lat": 37.5038, "lng": 126.8914, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "한국에스지아이. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "상행", "name": "서울미래초등학교", "id": "17103", "lat": 37.5062, "lng": 126.892, "turnDisplay": "정류장 통과 후 회차지점으로 좌회전입니다 (1차로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "서울미래초등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 회차지점으로 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "상행", "name": "신도림역(회차)", "id": "17102", "lat": 37.5085, "lng": 126.8912, "turnDisplay": "상행 종점 회차 구간", "camDisplay": "", "voice": "신도림역. 상행 종점 회차 구간입니다."}, {"dir": "하행", "name": "서울미래초등학교", "id": "17104", "lat": 37.506, "lng": 126.8918, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "서울미래초등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "하행", "name": "거리공원.구로신협본점앞", "id": "17106", "lat": 37.5012, "lng": 126.8906, "turnDisplay": "", "camDisplay": "", "voice": "거리공원, 구로신협본점앞."}, {"dir": "하행", "name": "구로도서관.대성스카이렉스", "id": "17108", "lat": 37.4988, "lng": 126.89, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "구로도서관, 대성스카이렉스. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "하행", "name": "영림중학교", "id": "17110", "lat": 37.497, "lng": 126.8896, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "영림중학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "구로구청", "id": "17112", "lat": 37.4952, "lng": 126.8892, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "", "voice": "구로구청. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "하행", "name": "구로4동우체국.고대구로병원정문", "id": "17138", "lat": 37.4912, "lng": 126.8852, "turnDisplay": "", "camDisplay": "", "voice": "구로4동우체국, 고대구로병원정문."}, {"dir": "하행", "name": "구로시장", "id": "17136", "lat": 37.489, "lng": 126.8862, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "구로시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "남구로역3번출구", "id": "17133", "lat": 37.4865, "lng": 126.8875, "turnDisplay": "", "camDisplay": "", "voice": "남구로역 3번출구."}, {"dir": "하행", "name": "가리봉시장", "id": "17132", "lat": 37.4845, "lng": 126.889, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로 → 남부순환로)", "camDisplay": "30k 단속구간", "voice": "가리봉시장. 30킬로 단속구간입니다. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경해 남부순환로 방면 좌회전하세요."}, {"dir": "하행", "name": "디지털단지오거리.가산파출소", "id": "18151", "lat": 37.4827, "lng": 126.8905, "turnDisplay": "", "camDisplay": "", "voice": "디지털단지오거리, 가산파출소."}, {"dir": "하행", "name": "가산동우체국", "id": "18118", "lat": 37.4825, "lng": 126.8942, "turnDisplay": "", "camDisplay": "", "voice": "가산동우체국."}, {"dir": "하행", "name": "가산초등학교", "id": "18119", "lat": 37.4823, "lng": 126.8978, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로 → 독산로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "가산초등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 우회전입니다. 우측 끝차로에서 독산로 시흥동 방면 우회전하세요."}, {"dir": "하행", "name": "모두의학교.금천문화예술정보학교", "id": "18195", "lat": 37.482, "lng": 126.9008, "turnDisplay": "", "camDisplay": "", "voice": "모두의학교."}, {"dir": "하행", "name": "독산3동주민센터", "id": "18193", "lat": 37.4793, "lng": 126.901, "turnDisplay": "", "camDisplay": "", "voice": "독산3동주민센터."}, {"dir": "하행", "name": "독산보건지소.별빛남문시장", "id": "18228", "lat": 37.4768, "lng": 126.9013, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "독산보건지소, 별빛남문시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "독산동쌈지공원", "id": "18191", "lat": 37.4743, "lng": 126.9016, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "하행", "name": "독산동성당앞", "id": "18189", "lat": 37.4718, "lng": 126.902, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "하행", "name": "독산동정훈단지", "id": "18184", "lat": 37.4666, "lng": 126.9028, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "하행", "name": "남부여성발전센터", "id": "18182", "lat": 37.464, "lng": 126.9032, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "하행", "name": "현대시장.시흥4동주민센터", "id": "18180", "lat": 37.4613, "lng": 126.9036, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "현대시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "동산교회앞", "id": "18178", "lat": 37.4586, "lng": 126.904, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "하행", "name": "시흥초등학교.금천구보훈회관", "id": "18176", "lat": 37.456, "lng": 126.9046, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "하행", "name": "은행나무입구사거리", "id": "18143", "lat": 37.4506, "lng": 126.906, "turnDisplay": "", "camDisplay": "", "voice": "은행나무입구사거리."}, {"dir": "하행", "name": "시흥동은행나무.은행나무시장", "id": "18141", "lat": 37.4496, "lng": 126.9093, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "하행", "name": "범일운수종점", "id": "18708", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "종점 도착, 1차로에서 차고지 좌회전 입고", "camDisplay": "", "voice": "범일운수종점. 1차로에서 차고지 좌회전 입고 준비하세요."}]}, "5620": {"meta": {"upEnd": "선유도역", "downStart": "선유도역", "term": "선유도역", "intro": "스쿨존 30k / 30k / 50k 단속구간별 맞춤 음성 안내가 적용된 최신 버전(v18)입니다.", "foot": "💡 <strong>스쿨존 30k / 30k / 50k 단속구간</strong> 맞춤 안내 · 회전·차로 검증 데이터 유지"}, "stops": [{"dir": "상행", "name": "범일운수종점", "id": "18219", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "출고 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "범일운수종점 출발. 차고지 출고 후 우회전입니다. 우측 끝차로 이용하세요."}, {"dir": "상행", "name": "시흥동은행나무.은행나무시장", "id": "18140", "lat": 37.4498, "lng": 126.9095, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "상행", "name": "은행나무입구사거리", "id": "18142", "lat": 37.4508, "lng": 126.9062, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "은행나무입구사거리. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "상행", "name": "경남아파트", "id": "18175", "lat": 37.4535, "lng": 126.9055, "turnDisplay": "", "camDisplay": "", "voice": "경남아파트."}, {"dir": "상행", "name": "시흥초등학교.금천구보훈회관", "id": "18177", "lat": 37.4562, "lng": 126.9048, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "동산교회앞", "id": "18179", "lat": 37.4588, "lng": 126.9042, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "상행", "name": "현대시장.시흥4동주민센터", "id": "18181", "lat": 37.4615, "lng": 126.9038, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "현대시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "남부여성발전센터", "id": "18183", "lat": 37.4642, "lng": 126.9034, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "상행", "name": "독산동정훈단지", "id": "18185", "lat": 37.4668, "lng": 126.903, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "상행", "name": "독산4동주민센터", "id": "18188", "lat": 37.4695, "lng": 126.9026, "turnDisplay": "", "camDisplay": "", "voice": "독산4동주민센터."}, {"dir": "상행", "name": "독산동성당앞", "id": "18190", "lat": 37.472, "lng": 126.9022, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "상행", "name": "독산동쌈지공원", "id": "18192", "lat": 37.4745, "lng": 126.9018, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "상행", "name": "독산보건지소.별빛남문시장", "id": "18229", "lat": 37.477, "lng": 126.9015, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "독산보건지소, 별빛남문시장. 30킬로 단속구간입니다."}, {"dir": "상행", "name": "독산3동주민센터", "id": "18194", "lat": 37.4795, "lng": 126.9012, "turnDisplay": "", "camDisplay": "", "voice": "독산3동주민센터."}, {"dir": "상행", "name": "모두의학교.금천문화예술정보학교", "id": "18196", "lat": 37.4822, "lng": 126.901, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로 → 중앙차로)", "camDisplay": "", "voice": "모두의학교. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하시고, 좌회전 후 바로 중앙차로 1차로로 진입하세요."}, {"dir": "상행", "name": "구로디지털단지역(중)", "id": "21001", "lat": 37.4852, "lng": 126.9015, "turnDisplay": "중앙버스전용차로(1차로) 직진", "camDisplay": "", "voice": "구로디지털단지역 중앙차로."}, {"dir": "상행", "name": "동작상떼빌아파트(중)", "id": "20001", "lat": 37.4895, "lng": 126.9045, "turnDisplay": "중앙버스전용차로(1차로) 직진", "camDisplay": "", "voice": "동작상떼빌아파트 중앙차로."}, {"dir": "상행", "name": "신대방경남아파트(중)", "id": "20002", "lat": 37.4932, "lng": 126.9068, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로 유지)", "camDisplay": "", "voice": "신대방경남아파트. 정류장 통과 후 좌회전입니다. 중앙차로 1차로 유지 후 좌회전하세요."}, {"dir": "상행", "name": "KT대방지사.썬프라자", "id": "19247", "lat": 37.4965, "lng": 126.9082, "turnDisplay": "", "camDisplay": "", "voice": "KT대방지사."}, {"dir": "상행", "name": "신길주유소", "id": "19248", "lat": 37.4992, "lng": 126.9095, "turnDisplay": "", "camDisplay": "", "voice": "신길주유소."}, {"dir": "상행", "name": "신풍역5번출구.베뉴비안", "id": "19249", "lat": 37.5015, "lng": 126.9102, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "신풍역. 50킬로 단속구간입니다."}, {"dir": "상행", "name": "신길힐스테이트클래시안아파트", "id": "19239", "lat": 37.5055, "lng": 126.911, "turnDisplay": "", "camDisplay": "", "voice": "신길힐스테이트클래시안."}, {"dir": "상행", "name": "우신초등학교", "id": "19238", "lat": 37.5092, "lng": 126.9115, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "우신초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "상행", "name": "영등포공원.영등포문화원", "id": "19102", "lat": 37.5135, "lng": 126.9112, "turnDisplay": "통과 후 영등포로터리 우측 2·3차로 진행", "camDisplay": "", "voice": "영등포공원. 통과 후 영등포로터리 진입입니다. 우측 2차로, 3차로로 영등포시장 방면 진행하세요."}, {"dir": "상행", "name": "영등포로터리", "id": "19106", "lat": 37.5162, "lng": 126.9098, "turnDisplay": "", "camDisplay": "", "voice": "영등포로터리."}, {"dir": "상행", "name": "영등포시장", "id": "19105", "lat": 37.5195, "lng": 126.9078, "turnDisplay": "", "camDisplay": "", "voice": "영등포시장."}, {"dir": "상행", "name": "김안과병원", "id": "19119", "lat": 37.5222, "lng": 126.9062, "turnDisplay": "", "camDisplay": "", "voice": "김안과병원."}, {"dir": "상행", "name": "당산동진로아파트", "id": "19162", "lat": 37.5245, "lng": 126.9025, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "당산동진로아파트. 정류장 통과 후 우회전입니다. 우측 끝차로로 이동하세요."}, {"dir": "상행", "name": "현대아파트", "id": "19167", "lat": 37.5258, "lng": 126.8992, "turnDisplay": "", "camDisplay": "", "voice": "현대아파트."}, {"dir": "상행", "name": "영등포구청.우리은행", "id": "19729", "lat": 37.5265, "lng": 126.8962, "turnDisplay": "", "camDisplay": "", "voice": "영등포구청."}, {"dir": "상행", "name": "당산삼성2차아파트", "id": "19181", "lat": 37.5298, "lng": 126.8985, "turnDisplay": "", "camDisplay": "", "voice": "당산삼성2차아파트."}, {"dir": "상행", "name": "당산역10번출구", "id": "19178", "lat": 37.5332, "lng": 126.9012, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "", "voice": "당산역10번출구. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "상행", "name": "당산역13번출구", "id": "19172", "lat": 37.535, "lng": 126.9005, "turnDisplay": "", "camDisplay": "", "voice": "당산역13번출구."}, {"dir": "상행", "name": "선유도역.롯데웰푸드", "id": "19213", "lat": 37.5368, "lng": 126.8965, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "선유도역 롯데웰푸드. 50킬로 단속구간입니다."}, {"dir": "상행", "name": "선유도역1번출구.한신아파트(회차)", "id": "19210", "lat": 37.5382, "lng": 126.8932, "turnDisplay": "상행 종점 회차 구간", "camDisplay": "", "voice": "선유도역 한신아파트. 상행 종점 회차 구간입니다."}, {"dir": "하행", "name": "선유도역8번출구.한신아파트", "id": "19211", "lat": 37.538, "lng": 126.8935, "turnDisplay": "", "camDisplay": "", "voice": "선유도역8번출구, 하행 운행 시작."}, {"dir": "하행", "name": "선유도역.롯데웰푸드", "id": "19212", "lat": 37.5366, "lng": 126.8968, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "선유도역 롯데웰푸드. 50킬로 단속구간입니다."}, {"dir": "하행", "name": "당산119안전센터.당산역", "id": "19173", "lat": 37.5348, "lng": 126.9008, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로)", "camDisplay": "", "voice": "당산119안전센터, 당산역. 정류장 통과 후 우회전입니다. 우측 끝차로 유지하세요."}, {"dir": "하행", "name": "당산역11번출구", "id": "19177", "lat": 37.533, "lng": 126.901, "turnDisplay": "", "camDisplay": "", "voice": "당산역11번출구."}, {"dir": "하행", "name": "당산유원제일1차아파트", "id": "19182", "lat": 37.5295, "lng": 126.8982, "turnDisplay": "", "camDisplay": "", "voice": "당산유원제일1차아파트."}, {"dir": "하행", "name": "영등포구청", "id": "19169", "lat": 37.5262, "lng": 126.896, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "", "voice": "영등포구청. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "하행", "name": "당산동진로아파트", "id": "19163", "lat": 37.5242, "lng": 126.9022, "turnDisplay": "", "camDisplay": "", "voice": "당산동진로아파트."}, {"dir": "하행", "name": "김안과병원", "id": "19118", "lat": 37.522, "lng": 126.906, "turnDisplay": "", "camDisplay": "", "voice": "김안과병원."}, {"dir": "하행", "name": "영등포시장", "id": "19109", "lat": 37.5192, "lng": 126.9076, "turnDisplay": "", "camDisplay": "", "voice": "영등포시장."}, {"dir": "하행", "name": "영등포로터리", "id": "19107", "lat": 37.516, "lng": 126.9096, "turnDisplay": "영등포로터리 2·3차로 신길로 직진", "camDisplay": "", "voice": "영등포로터리. 로터리 진입 후 2차로, 3차로로 신길로 방면 직진하세요."}, {"dir": "하행", "name": "영등포공원.영등포문화원", "id": "19103", "lat": 37.5132, "lng": 126.911, "turnDisplay": "", "camDisplay": "", "voice": "영등포공원."}, {"dir": "하행", "name": "신길영신로삼거리", "id": "19101", "lat": 37.511, "lng": 126.9112, "turnDisplay": "", "camDisplay": "", "voice": "신길영신로삼거리."}, {"dir": "하행", "name": "우신초등학교", "id": "19232", "lat": 37.509, "lng": 126.9114, "turnDisplay": "", "camDisplay": "스쿨존 30k 단속구간", "voice": "우신초등학교. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "신길3동주민센터", "id": "19297", "lat": 37.5065, "lng": 126.911, "turnDisplay": "", "camDisplay": "", "voice": "신길3동주민센터."}, {"dir": "하행", "name": "신길책마루문화센터.포레나신길", "id": "19233", "lat": 37.504, "lng": 126.9106, "turnDisplay": "", "camDisplay": "", "voice": "신길책마루문화센터."}, {"dir": "하행", "name": "신풍역4번출구.베뉴비안", "id": "19241", "lat": 37.5012, "lng": 126.91, "turnDisplay": "", "camDisplay": "50k 단속구간", "voice": "신풍역4번출구. 50킬로 단속구간입니다."}, {"dir": "하행", "name": "썬프라자", "id": "19258", "lat": 37.4962, "lng": 126.908, "turnDisplay": "", "camDisplay": "", "voice": "썬프라자."}, {"dir": "하행", "name": "강남성심병원.대림성모병원", "id": "19010", "lat": 37.4928, "lng": 126.9065, "turnDisplay": "정류장 통과 후 우회전입니다 (우측 끝차로 → 중앙차로)", "camDisplay": "", "voice": "강남성심병원, 대림성모병원. 정류장 통과 후 우회전입니다. 우측 끝차로에서 우회전 후 중앙차로 1차로로 진입하세요."}, {"dir": "하행", "name": "서울영림초등학교", "id": "19009", "lat": 37.4892, "lng": 126.9042, "turnDisplay": "중앙버스전용차로(1차로) 직진", "camDisplay": "스쿨존 30k 단속구간", "voice": "서울영림초등학교 중앙차로. 스쿨존 30킬로 단속구간입니다."}, {"dir": "하행", "name": "구로디지털단지역(중)", "id": "17013", "lat": 37.485, "lng": 126.9012, "turnDisplay": "정류장 통과 후 우회전입니다 (중앙차로 이탈 → 우측 끝차로)", "camDisplay": "", "voice": "구로디지털단지역 중앙차로. 정류장 통과 후 우회전입니다. 중앙차로에서 우측 끝차로로 이동해 독산로 방면 우회전하세요."}, {"dir": "하행", "name": "모두의학교.금천문화예술정보학교", "id": "18195", "lat": 37.482, "lng": 126.9008, "turnDisplay": "", "camDisplay": "", "voice": "모두의학교."}, {"dir": "하행", "name": "독산3동주민센터", "id": "18193", "lat": 37.4793, "lng": 126.901, "turnDisplay": "", "camDisplay": "", "voice": "독산3동주민센터."}, {"dir": "하행", "name": "독산보건지소.별빛남문시장", "id": "18228", "lat": 37.4768, "lng": 126.9013, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "독산보건지소, 별빛남문시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "독산동쌈지공원", "id": "18191", "lat": 37.4743, "lng": 126.9016, "turnDisplay": "", "camDisplay": "", "voice": "독산동쌈지공원."}, {"dir": "하행", "name": "독산동성당앞", "id": "18189", "lat": 37.4718, "lng": 126.902, "turnDisplay": "", "camDisplay": "", "voice": "독산동성당앞."}, {"dir": "하행", "name": "독산동정훈단지", "id": "18184", "lat": 37.4666, "lng": 126.9028, "turnDisplay": "", "camDisplay": "", "voice": "독산동정훈단지."}, {"dir": "하행", "name": "남부여성발전센터", "id": "18182", "lat": 37.464, "lng": 126.9032, "turnDisplay": "", "camDisplay": "", "voice": "남부여성발전센터."}, {"dir": "하행", "name": "현대시장.시흥4동주민센터", "id": "18180", "lat": 37.4613, "lng": 126.9036, "turnDisplay": "", "camDisplay": "30k 단속구간", "voice": "현대시장. 30킬로 단속구간입니다."}, {"dir": "하행", "name": "동산교회앞", "id": "18178", "lat": 37.4586, "lng": 126.904, "turnDisplay": "", "camDisplay": "", "voice": "동산교회앞."}, {"dir": "하행", "name": "시흥초등학교.금천구보훈회관", "id": "18176", "lat": 37.456, "lng": 126.9046, "turnDisplay": "정류장 통과 후 좌회전입니다 (1차로)", "camDisplay": "스쿨존 30k 단속구간", "voice": "시흥초등학교. 스쿨존 30킬로 단속구간입니다. 정류장 통과 후 좌회전입니다. 미리 1차로로 변경하세요."}, {"dir": "하행", "name": "은행나무입구사거리", "id": "18143", "lat": 37.4506, "lng": 126.906, "turnDisplay": "", "camDisplay": "", "voice": "은행나무입구사거리."}, {"dir": "하행", "name": "시흥동은행나무.은행나무시장", "id": "18141", "lat": 37.4496, "lng": 126.9093, "turnDisplay": "", "camDisplay": "", "voice": "시흥동은행나무, 은행나무시장."}, {"dir": "하행", "name": "범일운수종점", "id": "18708", "lat": 37.4485, "lng": 126.9125, "turnDisplay": "종점 도착, 1차로에서 차고지 좌회전 입고", "camDisplay": "", "voice": "범일운수종점. 1차로에서 차고지 좌회전 입고 준비하세요."}]}};
+
+let routeNo = null;
+let unifiedRoute = [];
+let upCount = 0;
+let routeMeta = null;
+
+let currentIndex = 0;
+let isNavigating = false;
+let watchId = null;
+let wakeLock = null;
+let announcedPreAlert = {};
+let announcedArrival = {};
+
+const alertDistances = [160, 200, 120];
+let distOptionIdx = 0;
+let alertTriggerMeters = alertDistances[distOptionIdx];
+
+/* ---------- 노선 선택 ---------- */
+function getLastRoute() {
+  try { return localStorage.getItem('lastRoute'); } catch (e) { return null; }
+}
+function setLastRoute(no) {
+  try { localStorage.setItem('lastRoute', no); } catch (e) {}
+}
+
+function renderHome() {
+  const el = document.getElementById('homeList');
+  const last = getLastRoute();
+  el.innerHTML = '';
+  Object.keys(ROUTES).sort().forEach(no => {
+    const r = ROUTES[no];
+    const up = r.stops.filter(s => s.dir === '상행').length;
+    const down = r.stops.length - up;
+    const card = document.createElement('button');
+    card.className = 'route-card' + (no === last ? ' last' : '');
+    card.onclick = () => openRoute(no);
+    card.innerHTML = `
+      <div class="rc-num">${no}</div>
+      <div class="rc-body">
+        <div class="rc-dest">시흥동 ↔ ${r.meta.term}</div>
+        <div class="rc-info">정류장 ${r.stops.length}개 · 상행 ${up} / 하행 ${down}</div>
+        ${no === last ? '<div class="rc-last">● 마지막 운행 노선</div>' : ''}
+      </div>
+      <div class="rc-arrow">›</div>`;
+    el.appendChild(card);
+  });
+}
+
+function openRoute(no) {
+  const r = ROUTES[no];
+  if (!r) return;
+  stopNavigation();
+  routeNo = no;
+  routeMeta = r.meta;
+  unifiedRoute = r.stops;
+  upCount = unifiedRoute.filter(s => s.dir === '상행').length;
+  currentIndex = 0;
+  announcedPreAlert = {};
+  announcedArrival = {};
+  setLastRoute(no);
+
+  document.getElementById('routeBadge').innerText = no;
+  document.getElementById('navFooter').innerHTML = '💡 ' + routeMeta.foot;
+  document.getElementById('distInfo').innerText = `안내거리: ${alertTriggerMeters}m 전방`;
+  document.body.className = 'view-nav';
+  renderList();
+  updateHUD(false);
+  document.getElementById('hudAlert').innerText = routeMeta.intro;
+  document.getElementById('hudAlert').className = 'alert-box normal';
+}
+
+function goHome() {
+  stopNavigation();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  document.body.className = 'view-home';
+  renderHome();
+}
+
+/* ---------- 거리 안내 설정 ---------- */
+function cycleAlertDistance() {
+  distOptionIdx = (distOptionIdx + 1) % alertDistances.length;
+  alertTriggerMeters = alertDistances[distOptionIdx];
+  document.getElementById('btnDist').innerText = `📏 ${alertTriggerMeters}m 전`;
+  document.getElementById('distInfo').innerText = `안내거리: ${alertTriggerMeters}m 전방`;
+  speak(`${alertTriggerMeters}미터 전방 안내로 설정되었습니다.`);
+}
+
+/* ---------- 숫자 음성 변환 ---------- */
+function numberToSinoKorean(numStr) {
+  if (numStr === "119") return "일일구";
+
+  const n = parseInt(numStr, 10);
+  if (isNaN(n)) return numStr;
+  if (n === 0) return "영";
+
+  const digits = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+  const units = ["", "십", "백", "천"];
+  let result = "";
+  const str = String(n);
+  const len = str.length;
+
+  for (let i = 0; i < len; i++) {
+    const digit = parseInt(str[i], 10);
+    const unitIdx = len - 1 - i;
+    if (digit !== 0) {
+      if (digit === 1 && unitIdx > 0) {
+        result += units[unitIdx];
+      } else {
+        result += digits[digit] + units[unitIdx];
+      }
+    }
+  }
+  return result;
+}
+
+function formatAllNumbersToSinoKorean(text) {
+  if (!text) return "";
+  let processed = text.replace(/(\d+)\s*[kK](?!m)/g, "$1킬로");
+  return processed.replace(/\d+/g, (match) => numberToSinoKorean(match));
+}
+
+/* ---------- 목록 / HUD ---------- */
+function renderList() {
+  const listEl = document.getElementById('routeList');
+  listEl.innerHTML = '';
+  const total = unifiedRoute.length;
+
+  unifiedRoute.forEach((stop, idx) => {
+    if (idx === 0) {
+      const divUp = document.createElement('div');
+      divUp.className = 'section-divider';
+      divUp.innerText = `▲ 상행 구간: 범일운수종점 → ${routeMeta.upEnd} (1 ~ ${upCount}번)`;
+      divUp.onclick = () => selectStop(0);
+      listEl.appendChild(divUp);
+    } else if (idx === upCount) {
+      const divDown = document.createElement('div');
+      divDown.className = 'section-divider';
+      divDown.innerText = `▼ 회차 후 하행 구간: ${routeMeta.downStart} → 범일운수종점 (${upCount + 1} ~ ${total}번)`;
+      divDown.onclick = () => selectStop(upCount);
+      listEl.appendChild(divDown);
+    }
+
+    const item = document.createElement('div');
+    item.className = 'stop-item' + (stop.dir === '하행' ? ' down-stop' : '');
+    if (idx < currentIndex) item.classList.add('passed');
+    if (idx === currentIndex) item.classList.add('current');
+    item.id = 'stop-' + idx;
+    item.onclick = () => selectStop(idx);
+
+    let tagsHtml = '';
+    if (stop.turnDisplay) {
+      const cls = stop.turnDisplay.includes('중앙') && !stop.turnDisplay.includes('회전') ? 'tag tag-central' : 'tag tag-turn';
+      tagsHtml += `<span class="${cls}">🛣️ ${stop.turnDisplay}</span>`;
+    }
+    if (stop.camDisplay) {
+      const camCls = stop.camDisplay.includes('스쿨존') ? 'tag tag-school' : 'tag tag-cam';
+      tagsHtml += `<span class="${camCls}">📸 ${stop.camDisplay}</span>`;
+    }
+
+    item.innerHTML = `
+      <div class="timeline">
+        <div class="line line-top"></div>
+        <div class="node"></div>
+        <div class="line line-bottom"></div>
+      </div>
+      <div class="stop-content">
+        <div class="stop-title">
+          <span>${idx + 1}. ${stop.name}</span>
+          <span class="stop-id">(${stop.id})</span>
+        </div>
+        ${tagsHtml ? `<div class="tags">${tagsHtml}</div>` : ''}
+      </div>
+    `;
+    listEl.appendChild(item);
+  });
+
+  const activeEl = document.getElementById('stop-' + currentIndex);
+  if (activeEl) {
+    activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function updateHUD(speakNow = false) {
+  const stop = unifiedRoute[currentIndex];
+  if (!stop) return;
+
+  document.getElementById('stepIndicator').innerText = `진행 구간 (${currentIndex + 1} / ${unifiedRoute.length})`;
+  document.getElementById('dirBadge').innerText = stop.dir === '상행'
+    ? `상행 (시흥동 → ${routeMeta.term})`
+    : `하행 (${routeMeta.term} → 시흥동)`;
+  document.getElementById('hudStopName').innerText = `${currentIndex + 1}. ${stop.name}`;
+
+  const alertEl = document.getElementById('hudAlert');
+
+  if (stop.turnDisplay || stop.camDisplay) {
+    alertEl.className = stop.turnDisplay.includes('중앙') && !stop.turnDisplay.includes('회전') ? 'alert-box lane' : (stop.camDisplay && !stop.turnDisplay ? 'alert-box cam' : 'alert-box');
+    alertEl.innerText = `🔊 ${stop.voice}`;
+  } else {
+    alertEl.className = 'alert-box normal';
+    alertEl.innerText = `🔊 ${stop.voice}`;
+  }
+
+  if (speakNow) {
+    speak(stop.voice);
+  }
+}
+
+function selectStop(idx) {
+  currentIndex = idx;
+  announcedPreAlert = {};
+  announcedArrival = {};
+  renderList();
+  updateHUD(true);
+}
+
+function advanceNextStop() {
+  if (currentIndex < unifiedRoute.length - 1) {
+    currentIndex++;
+    renderList();
+    updateHUD(true);
+  } else {
+    speak("운행이 종료되었습니다. 수고하셨습니다.");
+  }
+}
+
+/* ---------- 음성 ---------- */
+function speak(rawText) {
+  if (!rawText || !('speechSynthesis' in window)) return;
+  const spokenText = formatAllNumbersToSinoKorean(rawText);
+  window.speechSynthesis.cancel();
+  const msg = new SpeechSynthesisUtterance(spokenText);
+  msg.lang = 'ko-KR';
+  msg.rate = 1.05;
+  msg.pitch = 1.0;
+  window.speechSynthesis.speak(msg);
+}
+
+function testVoice() {
+  speak("시흥초등학교. 스쿨존 30킬로 단속구간입니다. 현대시장. 30킬로 단속구간입니다. 신풍역. 50킬로 단속구간입니다.");
+}
+
+/* ---------- GPS ---------- */
+function getDistanceMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch (err) {}
+}
+
+function stopNavigation() {
+  if (!isNavigating) return;
+  isNavigating = false;
+  const btn = document.getElementById('btnStart');
+  btn.innerText = "▶ 주행 시작";
+  btn.style.background = "#2ecc71";
+  btn.style.color = "#000";
+  document.getElementById('gpsDot').classList.remove('active');
+  document.getElementById('gpsStatus').innerText = "GPS 대기중";
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (wakeLock !== null) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+}
+
+function toggleNavigation() {
+  const btn = document.getElementById('btnStart');
+  const dot = document.getElementById('gpsDot');
+  const statusEl = document.getElementById('gpsStatus');
+
+  if (!isNavigating) {
+    if (!navigator.geolocation) {
+      alert("이 기기에서는 GPS 위치 기능을 지원하지 않습니다.");
+      return;
+    }
+    isNavigating = true;
+    btn.innerText = "⏹ 주행 중지";
+    btn.style.background = "#e84118";
+    btn.style.color = "#fff";
+    dot.classList.add('active');
+    statusEl.innerText = "GPS 수신 중";
+    requestWakeLock();
+    updateHUD(true);
+
+    watchId = navigator.geolocation.watchPosition(
+      onPositionUpdate,
+      (err) => { statusEl.innerText = "GPS 신호 약함 (" + err.code + ")"; },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+    );
+  } else {
+    stopNavigation();
+  }
+}
+
+function onPositionUpdate(pos) {
+  const userLat = pos.coords.latitude;
+  const userLng = pos.coords.longitude;
+  const target = unifiedRoute[currentIndex];
+  if (!target) return;
+
+  const dist = Math.round(getDistanceMeters(userLat, userLng, target.lat, target.lng));
+  document.getElementById('distInfo').innerText = `다음 지점까지 약 ${dist}m (${alertTriggerMeters}m 기준)`;
+
+  if (dist <= alertTriggerMeters && dist > 40 && !announcedPreAlert[currentIndex]) {
+    announcedPreAlert[currentIndex] = true;
+    updateHUD(true);
+  }
+
+  if (dist <= 35 && !announcedArrival[currentIndex]) {
+    announcedArrival[currentIndex] = true;
+    if (currentIndex < unifiedRoute.length - 1) {
+      setTimeout(() => {
+        currentIndex++;
+        renderList();
+        updateHUD(false);
+      }, 2500);
+    }
+  }
+}
+
+renderHome();
+</script>
+</body>
+</html>
